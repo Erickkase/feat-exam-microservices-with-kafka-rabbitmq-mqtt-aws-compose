@@ -1,0 +1,74 @@
+services:
+  postgres:
+    image: postgres:16
+    environment:
+      POSTGRES_PASSWORD: postgres
+      POSTGRES_DB: appdb
+
+  zookeeper:
+    image: confluentinc/cp-zookeeper:7.6.1
+    environment:
+      ZOOKEEPER_CLIENT_PORT: 2181
+
+  kafka:
+    image: confluentinc/cp-kafka:7.6.1
+    depends_on:
+      - zookeeper
+    environment:
+      KAFKA_BROKER_ID: 1
+      KAFKA_ZOOKEEPER_CONNECT: zookeeper:2181
+      KAFKA_LISTENER_SECURITY_PROTOCOL_MAP: PLAINTEXT:PLAINTEXT
+      KAFKA_LISTENERS: PLAINTEXT://0.0.0.0:9092
+      KAFKA_ADVERTISED_LISTENERS: PLAINTEXT://kafka:9092
+      KAFKA_OFFSETS_TOPIC_REPLICATION_FACTOR: 1
+
+  rabbitmq:
+    image: rabbitmq:3-management
+
+  mosquitto:
+    image: eclipse-mosquitto:2
+
+  api-gateway:
+    build: ./services/api-gateway
+    ports:
+      - "3000:3000"
+    environment:
+      ORDERS_URL: http://orders-service:3001
+    depends_on:
+      - orders-service
+
+  orders-service:
+    build: ./services/orders-service
+    environment:
+      PORT: 3001
+      PG_HOST: postgres
+      PG_PORT: 5432
+      PG_USER: postgres
+      PG_PASSWORD: postgres
+      PG_DB: appdb
+      KAFKA_BROKER: kafka:9092
+      MQTT_URL: mqtt://mosquitto:1883
+    depends_on:
+      - postgres
+      - kafka
+      - mosquitto
+
+  payments-service:
+    build: ./services/payments-service
+    environment:
+      PORT: 3002
+      KAFKA_BROKER: kafka:9092
+      RABBIT_URL: amqp://rabbitmq:5672
+    depends_on:
+      - kafka
+      - rabbitmq
+
+  notifications-service:
+    build: ./services/notifications-service
+    environment:
+      PORT: 3003
+      RABBIT_URL: amqp://rabbitmq:5672
+      MQTT_URL: mqtt://mosquitto:1883
+    depends_on:
+      - rabbitmq
+      - mosquitto
